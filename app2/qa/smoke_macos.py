@@ -31,6 +31,27 @@ def inspect_window(window, app):
                        bridge=window.evaluate_js('Boolean(window.pywebview && window.pywebview.api)'),
                        page_text=window.evaluate_js('document.body.innerText').strip()[:500])
         results['gpt_pid'] = engine.p.pid if engine.p else None
+        # Replay a local operation through the normal status bridge in this temporary room.
+        activity = app.sess().lane('gpt').activity
+        activity.begin()
+        activity.note('步骤说明', '核对列名')
+        activity.tool('demo', 'Read', {'file_path': '/tmp/inputs.csv'})
+        app.js('status', app.status_payload())
+        results['activity_open'] = window.evaluate_js("""
+            (() => {
+                document.getElementById('trace-gpt').click()
+                const panel = document.getElementById('trace-panel')
+                return !panel.hidden && panel.innerText.includes('核对列名')
+                    && panel.innerText.includes('读取文件 · inputs.csv')
+            })()
+        """)
+        activity.tool('demo', status='done')
+        activity.finish('done')
+        app.js('status', app.status_payload())
+        results['activity_done'] = window.evaluate_js("""
+            document.getElementById('trace-current').textContent === '已完成'
+            && document.querySelectorAll('#trace-steps .running').length === 0
+        """)
     except Exception as ex:
         results['error'] = str(ex)
     finally:
@@ -54,5 +75,6 @@ with tempfile.TemporaryDirectory(prefix='groupchat-native-smoke-') as state:
     if results.get('gpt_pid'):
         results['gpt_stopped'] = not app_module.C.pid_alive(results['gpt_pid'])
     print(json.dumps(results, ensure_ascii=False, indent=2))
-    if not (results.get('bridge') and results.get('gpt_ready') and results.get('gpt_stopped') and not results.get('error')):
+    required = ('bridge', 'activity_open', 'activity_done', 'gpt_ready', 'gpt_stopped')
+    if results.get('error') or not all(results.get(key) for key in required):
         raise SystemExit(1)

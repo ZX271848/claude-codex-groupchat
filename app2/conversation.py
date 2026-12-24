@@ -27,7 +27,7 @@ class Conversation:
         self.format_event, self.images_of, self.audit = format_event, images_of, audit
         self.members = members_of(room)
         self.lanes = {f'{m}:work': factory(self, m) for m in self.members}
-        self.live, self.act, self.presented = {}, {}, {}
+        self.live, self.presented = {}, {}
         self.phase, self.handling = '', False
         self.inbox = queue.Queue()
         self.mode = C.load_json(self.path('mode.json'), {}).get('mode', 'normal')
@@ -217,7 +217,12 @@ class Conversation:
         C.log_delivery(self.room, f'{model}:work', seqs, how)
 
     def prompt(self, model, job, rows):
-        return '\n\n'.join(self.format_event(e) for e in rows) + '\n\n' + self.environment(model, job)
+        prompt = '\n\n'.join(self.format_event(e) for e in rows) + '\n\n' + self.environment(model, job)
+        if not self.lane(model).busy:
+            prompt += ('\n多步任务开始和方向变化时，用 <step_summary>一句面向用户的步骤说明</step_summary> '
+                       '简述当前目标、依据或下一步。只在桌面动态面板显示，不要写私密推理、凭据或原始工具输出。'
+                       '简单问答省略，最终答复仍用正常正文，不要与公开进展重复。')
+        return prompt
 
     def deliver(self, job):
         model = job['model']
@@ -322,12 +327,21 @@ class Conversation:
             self.deliver(self.waiting[model].pop(0))
 
     def receive_output(self, model, text, final=False, partial=False, share=True):
-        public, requests, progress = split_output(text)
+        summaries = []
+        public, requests, progress = split_output(text, summaries=summaries)
+        activity = getattr(self.lane(model), 'activity', None)
+        for item in summaries:
+            marker = ('step_summary', item)
+            if activity and item and marker not in self.control_seen[model]:
+                self.control_seen[model].add(marker)
+                activity.note('步骤说明', item)
         for item in progress:
             marker = ('progress', item)
             if item and marker not in self.control_seen[model]:
                 self.control_seen[model].add(marker)
                 C.append(self.room, model, item, 'client', role='work', kind='progress')
+                if activity:
+                    activity.note('公开进展', item)
         for target, request in requests:
             # Plain @ is only complete at a message boundary, not every partial token.
             if partial and '<collaborate' not in text:
@@ -359,7 +373,7 @@ class Conversation:
         self.enqueue('note', model=model, text=text)
 
     def partial(self, model, text):
-        if '</progress>' in text or '</collaborate>' in text:
+        if '</progress>' in text or '</collaborate>' in text or '</step_summary>' in text:
             self.enqueue('partial', model=model, text=text)
 
     def set_mode(self, mode):

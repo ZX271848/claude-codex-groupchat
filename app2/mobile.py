@@ -322,7 +322,7 @@ class MobileCompanion:
         return {'room': rid, 'title': room['name'], 'tree': self.tree(), 'members': list(session.members),
                 'lines': visible[-300:] if after is None else visible,
                 'cursor': rows[-1]['seq'] if rows else cursor,
-                'status': self.app.status_payload(rid),
+                'status': self.app.status_payload(rid, compact=True),
                 'models': {'gpt': self.app.gpt_cfg.get('model'), 'claude': self.app.claude_cfg.get('model'),
                            'gemini': self.app.gemini_cfg.get('model')}}
 

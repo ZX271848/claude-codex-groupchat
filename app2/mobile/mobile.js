@@ -116,7 +116,10 @@ function renderModels(data){
   $('#model-list').innerHTML=appState.members.map(m=>{
     const info=status.models[m]||{}, q=info.quota||{};
     const quota=q.remaining!=null?`剩余额度 ${q.remaining}%${q.resets?' · '+q.resets:''}`:(q.note||'');
-    return `<article class="model-card"><div class="model-head"><b>${names[m]}</b><span class="model-state ${info.busy?'busy':''}">${info.busy?'● 工作中':info.ready?'● 已就绪':'○ 未连接'}${info.queued?' · 排队 '+info.queued:''}</span>${info.busy?`<button class="stop" data-stop="${m}">停止</button>`:''}</div><p class="model-name">${escapeHTML(data.models[m]||m)}</p><div class="quota">${escapeHTML(quota)}</div>${info.error?'<p class="model-error">'+escapeHTML(info.error)+'</p>':''}</article>`;
+    const a=info.activity, seconds=a?.elapsed||0;
+    const duration=(seconds>=60?Math.floor(seconds/60)+' 分 ':'')+seconds%60+' 秒';
+    const current=a?`<p class="model-action">${a.state==='running'?'':'上次'}${escapeHTML(a.label)} · ${duration}</p>`:'';
+    return `<article class="model-card"><div class="model-head"><b>${names[m]}</b><span class="model-state ${info.busy?'busy':''}">${info.busy?'● 工作中':info.ready?'● 已就绪':'○ 未连接'}${info.queued?' · 排队 '+info.queued:''}</span>${info.busy?`<button class="stop" data-stop="${m}">停止</button>`:''}</div>${current}<p class="model-name">${escapeHTML(data.models[m]||m)}</p><div class="quota">${escapeHTML(quota)}</div>${info.error?'<p class="model-error">'+escapeHTML(info.error)+'</p>':''}</article>`;
   }).join('');
   $('#retry-note').textContent=status.retry?.length?`有 ${status.retry.length} 条历史中断或失败记录，可在 Mac 查看和重新递送。`:'';
 }

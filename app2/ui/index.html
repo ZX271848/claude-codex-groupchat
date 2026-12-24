@@ -142,7 +142,10 @@ textarea{flex:1;resize:none;min-height:46px;max-height:220px;border:1px solid va
 .send:hover{background:#214f46}
 
 /* side cards */
-.card{border:1px solid var(--line);border-radius:10px;padding:12px 13px;margin-bottom:14px}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px 13px;margin-bottom:12px;--tone:var(--accent)}
+.card.claude,.trace-tab.claude{--tone:var(--claude-ink)}
+.card.gpt,.trace-tab.gpt{--tone:var(--gpt-ink)}
+.card.gemini,.trace-tab.gemini{--tone:var(--gemini-ink)}
 .card.gpt{background:linear-gradient(#f4faf7,#fff 60px)}
 .card.claude{background:linear-gradient(#fdf8f3,#fff 60px)}
 .card.gemini{background:linear-gradient(#f8f4fd,#fff 60px)}
@@ -156,7 +159,9 @@ textarea{flex:1;resize:none;min-height:46px;max-height:220px;border:1px solid va
 .state.busy i{background:#e0a44d;animation:pulse 1.2s infinite}
 .state.idle i{background:#3aa17e}
 .state.off i{background:#c9d2d4}
-.field{margin-bottom:9px}
+.settings{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:8px}
+.field{min-width:0}
+.field select{font-size:12px;min-width:0;padding:5px 4px;text-overflow:ellipsis}
 .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
 .quota{margin-top:10px;font-size:12px;color:var(--muted)}
 .bar{height:6px;border-radius:3px;background:#e8eeef;overflow:hidden;margin:4px 0 3px}
@@ -166,6 +171,52 @@ textarea{flex:1;resize:none;min-height:46px;max-height:220px;border:1px solid va
 .side h3{font-size:12px;color:var(--muted);font-weight:500;margin:4px 0 10px}
 .rules{font-size:12px;color:var(--muted);line-height:1.75;border-top:1px solid var(--line);padding-top:12px}
 .rules b{color:var(--ink);font-weight:600}
+/* A pinned inspector keeps fast tool updates out of the conversation scrollback. */
+.trace-link{display:flex;align-items:center;gap:7px;width:100%;margin:0 0 9px;padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:#ffffffb8;color:var(--tone);font-size:12px;cursor:pointer;text-align:left}
+.trace-link:hover,.trace-link[aria-expanded=true]{border-color:var(--tone)}
+.trace-link .trace-action{min-width:0;flex:1}
+.trace-link .trace-action span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trace-link .trace-target{color:#536b70;font-size:11.5px}
+.trace-link .trace-target:empty{display:none}
+.trace-link .trace-time,.trace-meta,time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.trace-link:after{content:'';width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin:0 3px 0 1px}
+.trace-link[aria-expanded=true]:after{transform:rotate(135deg)}
+.trace-symbol{width:15px;height:15px;flex-shrink:0}
+#trace-panel{background:var(--panel);border-top:1px solid var(--line);flex:none;min-height:0;box-shadow:0 -4px 14px #253e4506;--tone:var(--accent)}
+#trace-panel[hidden]{display:none}
+.trace-inner{max-width:928px;margin:auto;padding:0 24px}
+.trace-head,.trace-tabs,.trace-status,.trace-line{display:flex;align-items:center;gap:8px}
+.trace-head{padding:10px 0 8px;flex-wrap:wrap}
+.trace-head strong{font-size:13px;margin-right:5px}
+.trace-tabs{gap:3px}
+.trace-tab,#trace-close{border:0;background:transparent;cursor:pointer;color:var(--muted);font-size:12px;padding:4px 8px;border-radius:6px}
+.trace-tab[aria-pressed=true]{color:var(--tone);font-weight:600;background:var(--bg);box-shadow:inset 0 -2px var(--tone)}
+.trace-tab.busy:before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--tone);margin:0 4px 2px 0}
+.trace-tab:hover,#trace-close:hover{background:#edf3f2}
+#trace-close{margin-left:auto;font-size:19px;line-height:20px}
+.trace-status{font-size:12px;color:var(--muted);padding:0 0 8px;border-bottom:1px solid var(--line)}
+#trace-current{color:var(--tone);font-weight:600;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#trace-time{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+#trace-steps{max-height:min(32vh,310px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;outline-offset:-2px}
+.trace-step{position:relative;padding:6px 6px 7px 21px;font-size:13px}
+.trace-step:not(:last-child):before{content:'';position:absolute;left:6px;top:15px;bottom:-15px;border-left:1px solid var(--line)}
+.trace-step:after{content:'';position:absolute;left:3px;top:13px;width:7px;height:7px;border-radius:50%;background:#90aaa6;box-shadow:0 0 0 3px white}
+.trace-step.running:after{background:var(--tone);box-shadow:0 0 0 3px #dcece8}
+.trace-step.failed:after,.trace-step.stopped:after,.trace-step.unknown:after{background:#cb7747}
+.trace-line{gap:10px;align-items:baseline}
+.trace-line time,.trace-meta{font-size:11px}
+.trace-line b{font-weight:550;overflow-wrap:anywhere}
+.trace-meta{margin-left:auto}
+.trace-step.running b,.trace-step.running .trace-meta{color:var(--tone)}
+.trace-step.failed .trace-meta,.trace-step.unknown .trace-meta,.trace-step.stopped .trace-meta{color:#a2482a}
+.trace-detail{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;color:#425b60;margin-top:3px}
+.trace-info{color:var(--muted);font-size:12px;padding:8px 0}
+.trace-info:empty,.trace-detail:empty{display:none}
+@media(max-width:1100px){
+  .main{grid-template-columns:196px minmax(0,1fr) 278px}
+  .side{padding:12px}.log,.composer,.trace-inner{padding-left:15px;padding-right:15px}
+  .route-row{flex-wrap:wrap;gap:5px}.seg button{padding:4px 9px}.proj-head span{min-width:0;overflow-wrap:anywhere}
+}
 #phone-dialog{width:520px;max-width:90vw;border:1px solid var(--line);border-radius:16px;padding:24px;color:var(--ink)}
 #phone-dialog::backdrop{background:#122d3b55}
 #phone-dialog h2{margin:0;font-size:20px} #phone-dialog p{color:var(--muted)}
@@ -188,6 +239,18 @@ textarea{flex:1;resize:none;min-height:46px;max-height:220px;border:1px solid va
   <nav class="nav" id="nav"></nav>
   <section class="chat">
     <div class="log" id="log"><div class="log-inner" id="log-inner"></div></div>
+    <section id="trace-panel" hidden aria-labelledby="trace-heading">
+      <div class="trace-inner">
+        <div class="trace-head">
+          <strong id="trace-heading">思考与操作</strong>
+          <div class="trace-tabs" role="group" aria-label="查看成员动态"></div>
+          <button id="trace-close" aria-label="收起思考与操作" title="收起 (Esc)">×</button>
+        </div>
+        <div class="trace-status"><span id="trace-current"></span><span id="trace-time"></span></div>
+        <div id="trace-steps" tabindex="0" aria-label="按发生时间排列的步骤"></div>
+        <div id="trace-info" class="trace-info"></div>
+      </div>
+    </section>
     <div class="composer">
       <div class="composer-inner">
         <div class="route-row">
@@ -215,20 +278,29 @@ textarea{flex:1;resize:none;min-height:46px;max-height:220px;border:1px solid va
     <h3>模型</h3>
     <div class="card claude" id="card-claude">
       <div class="card-head"><b>Claude</b><span style="display:flex;gap:8px;align-items:center"><button class="stop" data-stop="claude" id="stop-claude" hidden>停止</button><span class="state off" id="state-claude"><i></i><span>未连接</span></span></span></div>
-      <div class="field"><label>型号</label><select id="model-claude"></select></div>
-      <div class="field"><label>思考强度</label><select id="effort-claude"></select></div>
+      <button class="trace-link" id="trace-claude" aria-controls="trace-panel" aria-expanded="false"></button>
+      <div class="settings">
+        <div class="field"><label for="model-claude">型号</label><select id="model-claude"></select></div>
+        <div class="field"><label for="effort-claude">思考强度</label><select id="effort-claude"></select></div>
+      </div>
       <div class="quota" id="quota-claude">周额度：读取中…</div>
     </div>
     <div class="card gpt" id="card-gpt">
       <div class="card-head"><b>GPT</b><span style="display:flex;gap:8px;align-items:center"><button class="stop" data-stop="gpt" id="stop-gpt" hidden>停止</button><span class="state off" id="state-gpt"><i></i><span>未连接</span></span></span></div>
-      <div class="field"><label>型号</label><select id="model-gpt"></select></div>
-      <div class="field"><label>思考强度</label><select id="effort-gpt"></select></div>
+      <button class="trace-link" id="trace-gpt" aria-controls="trace-panel" aria-expanded="false"></button>
+      <div class="settings">
+        <div class="field"><label for="model-gpt">型号</label><select id="model-gpt"></select></div>
+        <div class="field"><label for="effort-gpt">思考强度</label><select id="effort-gpt"></select></div>
+      </div>
       <div class="quota" id="quota-gpt">周额度：读取中…</div>
     </div>
     <div class="card gemini" id="card-gemini" hidden>
       <div class="card-head"><b>Gemini</b><span style="display:flex;gap:8px;align-items:center"><button class="stop" data-stop="gemini" id="stop-gemini" hidden>停止</button><span class="state off" id="state-gemini"><i></i><span>未连接</span></span></span></div>
-      <div class="field"><label>型号</label><select id="model-gemini"></select></div>
-      <div class="field"><label>思考强度</label><select id="effort-gemini"></select></div>
+      <button class="trace-link" id="trace-gemini" aria-controls="trace-panel" aria-expanded="false"></button>
+      <div class="settings">
+        <div class="field"><label for="model-gemini">型号</label><select id="model-gemini"></select></div>
+        <div class="field"><label for="effort-gemini">思考强度</label><select id="effort-gemini"></select></div>
+      </div>
       <div class="quota" id="quota-gemini">额度：读取中…</div>
     </div>
     <div class="rules">
@@ -384,6 +456,93 @@ function liveEl(who){
   inner.appendChild(d); state.live[who]={el:d,text:''}; return state.live[who];
 }
 function removeLive(who){const l=state.live[who]; if(l){l.el.remove(); delete state.live[who]}}
+
+function elapsed(seconds){
+  const n=Math.max(0,Math.floor(seconds||0)), pad=x=>String(x).padStart(2,'0');
+  return (n>=3600?Math.floor(n/3600)+':':'')+pad(Math.floor(n/60)%60)+':'+pad(n%60);
+}
+function actionText(a){
+  if(!a)return '思考与操作';
+  const more=a.parallel>1?' · '+a.parallel+' 项并行':'';
+  return a.label+more+(a.detail?' · '+a.detail:'');
+}
+function stepText(step){
+  const result={running:'进行中',done:'已完成',failed:'失败',stopped:'已停止',unknown:'未收到结果'}[step.state];
+  if(step.kind==='note')return '';
+  const duration=step.seconds<1?'<1 秒':elapsed(step.seconds);
+  return (step.kind==='tool'||step.state!=='done'?result+' · ':'')+duration;
+}
+const panel=$('#trace-panel'), steps=$('#trace-steps');
+function toggleTrace(who){
+  const was=nearBottom(), old=state.trace;
+  state.trace=who===old?null:who;
+  panel.hidden=!state.trace;
+  steps.replaceChildren();
+  renderTrace();
+  stick(was);
+  if(!state.trace&&old)$('#trace-'+old).focus({preventScroll:true});
+}
+function setText(el, text){
+  if(el.textContent!==text)el.textContent=text;
+}
+function renderTrace(){
+  const who=state.trace;
+  for(const name of ALL){
+    const b=$('#trace-'+name), tab=$('#trace-tab-'+name);
+    tab.hidden=!state.members.includes(name);
+    tab.setAttribute('aria-pressed',name===who);
+    tab.classList.toggle('busy',!!state.status[name]?.busy);
+    const a=state.status[name]?.activity;
+    b.setAttribute('aria-expanded',name===who);
+    b.title=NAMES[name]+' · 思考与操作'+(a?' · '+actionText(a):'');
+    b.setAttribute('aria-label',b.title);
+    const brief=a&&a.state!=='running'?'上次'+a.label:a?.label||'思考与操作';
+    setText(b.querySelector('.trace-brief'),brief+(a?.parallel>1?' · '+a.parallel+' 项并行':''));
+    setText(b.querySelector('.trace-target'),a?.detail||'');
+    setText(b.querySelector('.trace-time'),a?elapsed(a.elapsed):'');
+  }
+  if(!who)return;
+  const a=state.status[who]?.activity, rows=a?.steps||[];
+  const follow=steps.scrollHeight-steps.clientHeight-steps.scrollTop<35;
+  const anchored=nearBottom();
+  panel.style.setProperty('--tone','var(--'+who+'-ink)');
+  setText($('#trace-current'),a?actionText(a):'等待新任务');
+  setText($('#trace-time'),a?(a.state==='running'?'已用 ':'共用 ')+elapsed(a.elapsed):'');
+  // Keep the same nodes while polling so scroll position and text selection survive.
+  rows.forEach((s,i)=>{
+    let node=steps.children[i];
+    if(!node){
+      node=document.createElement('div');
+      node.innerHTML='<div class="trace-line"><time></time><b></b><span class="trace-meta"></span></div><div class="trace-detail"></div>';
+      steps.appendChild(node);
+    }
+    node.className='trace-step '+s.state;
+    setText(node.querySelector('time'),s.at);
+    setText(node.querySelector('b'),s.label+(s.kind==='tool'&&s.detail?' · '+s.detail:''));
+    setText(node.querySelector('.trace-meta'),stepText(s));
+    setText(node.querySelector('.trace-detail'),s.kind==='tool'?'':s.detail||'');
+  });
+  while(steps.children.length>rows.length)steps.lastElementChild.remove();
+  const info=!a?'本次打开群聊后，'+NAMES[who]+' 还没有任务。':
+    (a.omitted?'仅显示最近 '+rows.length+' 步。':'')+
+    (rows.some(s=>s.kind==='summary'&&s.detail)?'':'模型提供公开思考摘要时会显示在这里。');
+  setText($('#trace-info'),info);
+  if(follow)steps.scrollTop=steps.scrollHeight;
+  if(anchored&&logEl.scrollHeight-logEl.clientHeight-logEl.scrollTop>1)logEl.scrollTop=logEl.scrollHeight;
+}
+for(const name of ALL){
+  const b=$('#trace-'+name);
+  b.innerHTML='<svg class="trace-symbol" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4h2m3 0h7M2 8h2m3 0h5M2 12h2m3 0h7"/></svg><span class="trace-action"><span class="trace-brief">思考与操作</span><span class="trace-target"></span></span><span class="trace-time"></span>';
+  b.onclick=()=>toggleTrace(name);
+  const tab=document.createElement('button');
+  tab.className='trace-tab '+name; tab.id='trace-tab-'+name; tab.textContent=NAMES[name];
+  tab.onclick=()=>{if(state.trace!==name)toggleTrace(name)};
+  $('.trace-tabs').appendChild(tab);
+}
+$('#trace-close').onclick=()=>toggleTrace(null);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&state.trace&&!e.isComposing&&!$('#phone-dialog').open)toggleTrace(null);
+});
 function renderStatus(){
   for(const [key] of Object.entries(state.live)){const [model,role]=key.split(':'); if(state.status[model]?.lanes?.[role]==='idle')removeLive(key)}
   for(const who of ALL){
@@ -400,6 +559,7 @@ function renderStatus(){
     if(s.access)box.insertAdjacentHTML('beforeend',`<div style="margin-top:6px">权限：${esc(s.access)}</div>`);
   }
   $('#conn').textContent=state.connNote||'';
+  renderTrace();
   updateHint();
 }
 function predict(text){
@@ -433,7 +593,8 @@ window.gc = {
       l.el.querySelector('.head').innerHTML=`<span class="who">${laneLabel(who)}</span><span class="note">已停止 · 这段未完成的回答没有记进共享对话</span>`;
       l.el.querySelector('.activity').textContent=''; delete state.live[who]; return}
     removeLive(who)},
-  status(s){Object.assign(state.status, s.models||{}); if(s.conn!=null)state.connNote=s.conn;
+  status(s){if(s.room&&s.room!==state.room)return;
+    Object.assign(state.status, s.models||{}); if(s.conn!=null)state.connNote=s.conn;
     if(s.mode){state.mode=s.mode; const mode=$('#collaboration-mode'); if(mode){mode.value=s.mode; mode.disabled=false}}
     const retries=$('#dispatch-retries'); if(retries&&s.retry){
       retries.innerHTML=s.retry.map(retryMarkup).join('');
@@ -565,6 +726,9 @@ function markBusy(){document.querySelectorAll('.conv').forEach(c=>c.classList.to
 function show(r){
   if(r.error){state.connNote=r.error; renderStatus(); return}
   if(r.keep){renderNav(r.tree); return}
+  if(state.room!==r.room){
+    state.status={}; state.trace=null; panel.hidden=true; steps.replaceChildren();
+  }
   gc.reset(); state.room=r.room; $('#title').textContent=r.title; renderNav(r.tree);
   state.route=r.route||'auto'; applyMembers(r.members||['gpt','claude']);
   for(const b of $('#route').children)b.setAttribute('aria-pressed',b.dataset.route===state.route);

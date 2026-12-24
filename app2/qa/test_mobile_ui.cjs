@@ -17,6 +17,11 @@ vm.runInContext(`
   assert.equal(window.localStorage.length,1);
   assert.equal(window.localStorage.key(0),'unrelated');
   appState.room='phone';appState.members=['gpt','claude','gemini'];
+  renderModels({models:{},status:{mode:'normal',models:{gpt:{busy:true,
+    activity:{state:'running',label:'读取文件 <x>',elapsed:62,detail:'desktop-only'}}}}});
+  const cards=document.querySelector('#model-list').innerHTML;
+  assert.ok(cards.includes('读取文件 &lt;x&gt; · 1 分 2 秒'));
+  assert.ok(!cards.includes('desktop-only'));
   renderMessage=row=>({seq:row.seq});
   draft={text:'',route:'gpt',images:[],pending:null};
   appendLines([{seq:1,text:'old message'}]); // no pending ID and no row ID must not be treated as a match

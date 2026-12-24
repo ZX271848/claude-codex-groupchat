@@ -46,4 +46,13 @@ assert.equal(elements['#dispatch-history'].open,false,'polling never expands his
 assert.equal(state.status.claude.busy,true,'historical failures do not override current work');
 context.window.gc.status({retry:[]});
 assert.equal(elements['#dispatch-history'].hidden,true);
+state.room='now';
+context.window.gc.status({room:'now',models:{gpt:{activity:{label:'搜索文件'}}}});
+context.window.gc.status({room:'before',models:{gpt:{activity:{label:'读取文件'}}}});
+assert.equal(state.status.gpt.activity.label,'搜索文件');
+vm.runInContext(code.slice(code.indexOf('function elapsed(seconds)'),code.indexOf('const panel=')),context);
+assert.equal(context.actionText({label:'读取文件',detail:'data.csv',parallel:2}),'读取文件 · 2 项并行 · data.csv');
+assert.equal(context.stepText({state:'failed',seconds:66,kind:'tool'}),'失败 · 01:06');
+assert.equal(context.stepText({state:'unknown',seconds:0.2,kind:'tool'}),'未收到结果 · <1 秒');
+assert.equal(context.elapsed(3664),'1:01:04');
 console.log('Display checks passed: completion cleanup, filtering and historical/current status separation.');
