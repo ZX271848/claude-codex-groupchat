@@ -3,12 +3,15 @@
 macOS regression suite (run from `app2/`, after `python3 install.py`):
 
 ```sh
-../.venv/bin/python -m unittest qa.test_coordinator qa.test_gemini_member qa.test_routing_session qa.test_macos
+../.venv/bin/python -m unittest qa.test_coordinator qa.test_gemini_member qa.test_routing_session qa.test_activity qa.test_macos qa.test_mobile qa.test_mobile_transport
 node qa/test_display.cjs
 node qa/test_paths.js
+node qa/test_mobile_ui.cjs
 ```
 
 `qa/test_macos.py` checks concurrent file locking, single-instance crash recovery, CLI discovery with a Finder-like PATH, file opening, file URLs and a launcher stored under a path containing spaces and apostrophes. It does not contact a model.
+
+`qa/test_activity.py` replays synthetic events through the three worker adapters in temporary rooms. It checks summary filtering, overlapping calls, step descriptions, room history, mobile snapshots and bounded retention.
 
 Optional native macOS smoke check: `../.venv/bin/python qa/smoke_macos.py`. It opens and closes a real WKWebView window in the graphical login session, checks the JavaScript bridge and Codex app-server handshake, and confirms that the backend exits. It uses a temporary chat directory and sends no model prompts. Codex must already be available.
 

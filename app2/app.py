@@ -11,6 +11,7 @@ sys.path.insert(0, APP1)
 
 import base64, glob, json, queue, re, subprocess, threading, time, uuid
 from history import public_event
+from activity import Activity
 from conversation import Conversation
 from routing import Classifier
 import backends
@@ -170,7 +171,10 @@ class Lane:
         self.seen = set()           # channel lines already handed over outside the cursor (notes steered in)
         self.stopping = False
         self.error = None
+        self.activity = Activity()
+
     def finish(self, text, stopped=False):
+        self.activity.finish('stopped' if stopped else 'failed' if self.error else 'done')
         self.busy = False
         self.app.live_end(self.rid, self.key, stopped)
         cb, self.on_done = self.on_done, None
@@ -187,6 +191,13 @@ class Lane:
 
     def state(self):
         return "busy" if self.busy else "idle"
+
+    def partial(self, text, piece):
+        # A summary can precede a long answer. Parse the accumulated block only
+        # when this delta finishes a control tag, including across chunk boundaries.
+        if not self.quiet and any(text.find(tag, max(0, len(text)-len(piece)-len(tag)+1)) >= 0
+                                  for tag in ('</progress>', '</collaborate>', '</step_summary>')):
+            self.rs.partial(self.model, text)
 
 
 class ClaudeLane(Lane):
@@ -214,7 +225,8 @@ class ClaudeLane(Lane):
         meta = C.load_json(idfile, {})
         sid = meta.get('session')
         cmd = [exe, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-               "--model", cfg["model"], "--effort", cfg["effort"]]
+               "--model", cfg["model"], "--effort", cfg["effort"],
+               "--settings", '{"showThinkingSummaries":true}']
         cmd += ["--permission-mode", cfg["perm"], "--system-prompt-snapshot", "off",
                 "--append-system-prompt-file", os.path.join(PROMPTS, "work.md")]
         if sid:
@@ -261,9 +273,11 @@ class ClaudeLane(Lane):
 
     def ask(self, text, quiet=False, on_done=None, images=()):
         cfg = self.app.claude_cfg
+        self.activity.begin(quiet)
         if self.ready and not self.busy and self.started_with != (cfg["model"], cfg["effort"]):
             self.stop()
         if not self.ready and not self.start():
+            self.activity.finish('failed')
             if on_done:
                 on_done("", False)
             return False
@@ -312,6 +326,10 @@ class ClaudeLane(Lane):
                 continue
             t = ev.get("type")
             try:
+                if (t == 'stream_event' and (ev.get('event') or {}).get('type') == 'message_start'
+                        and not self.busy and self.on_done is None):
+                    self.activity.begin()
+                self.activity.observe('claude', ev, self.started_with[0] if self.started_with else None)
                 if self.role == "work" and t in ("assistant", "user") and isinstance(ev.get("message"), dict):
                     if self.work is None:
                         self.work = WorkRecord(self.room, "claude", ev.get("session_id"))
@@ -334,17 +352,13 @@ class ClaudeLane(Lane):
                             if self.role == "work" and self.cur.strip():   # text before a tool call: a working note
                                 self.rs.note("claude", self.cur.strip())
                             self.cur = ""
-                            if not self.quiet:
-                                app.activity(self.rid, self.key, f"正在使用工具：{cb.get('name')}")
                         elif cb.get("type") == "text":
                             if self.cur.strip() and not self.quiet:
                                 app.delta(self.rid, self.key, "\n\n")
-                            if not self.quiet:
-                                app.activity(self.rid, self.key, "")
                     elif et == "content_block_delta" and (e.get("delta") or {}).get("type") == "text_delta":
                         piece = e["delta"].get("text", "")
                         self.cur += piece
-                        self.rs.partial("claude", self.cur)
+                        self.partial(self.cur, piece)
                         if not self.quiet:
                             app.delta(self.rid, self.key, piece)
                 elif t == "result":
@@ -369,6 +383,7 @@ class ClaudeLane(Lane):
                     except Exception:
                         pass  # an audit-file failure must never prevent completion
                     if queued and not stopped and not self.error:
+                        self.activity.phase('处理插入的消息')
                         self.rs.enqueue('intermediate_complete', model=self.model, text=final)
                         self.cur = ''
                     else:
@@ -536,8 +551,10 @@ class GPTLane(Lane):
 
     def ask(self, text, quiet=False, on_done=None, images=()):
         self.quiet, self.on_done, self.stopping = quiet, on_done, False
+        self.activity.begin(quiet)
         if not self.engine.ready:
             self.error = self.engine.error or "GPT 还没连上"
+            self.activity.finish('failed')
             if on_done:
                 on_done("", False)
             return False
@@ -554,6 +571,8 @@ class GPTLane(Lane):
         self.error = None
         self.busy = True
         params = {"threadId": self.tid, "input": self.items(text, images)}
+        if not quiet:
+            params["summary"] = "auto"
         if self.app.gpt_cfg.get("model"):
             params["model"] = self.app.gpt_cfg["model"]
         if self.app.gpt_cfg.get("effort"):
@@ -584,8 +603,11 @@ class GPTLane(Lane):
 
     def on_event(self, meth, p):
         app = self.app
+        if not p.get('turnId') or not self.turn or p['turnId'] == self.turn:
+            self.activity.observe('gpt', meth, p)
         if meth == "turn/started":
             if not self.busy and self.on_done is None:
+                self.activity.begin()
                 self.last, self.final, self.error, self.quiet = '', None, None, False
                 self.rs.enqueue('external_start', model=self.model)
             self.busy, self.turn = True, (p.get("turn") or {}).get("id", self.turn)
@@ -595,16 +617,10 @@ class GPTLane(Lane):
             kind = (p.get("item") or {}).get("type")
             if kind == "agentMessage":
                 self.last = ""
-                if not self.quiet:
-                    app.activity(self.rid, self.key, "")
-            elif kind in ("commandExecution", "fileChange", "mcpToolCall", "webSearch", "dynamicToolCall") and not self.quiet:
-                label = {"commandExecution": "运行命令", "fileChange": "修改文件", "mcpToolCall": "调用工具",
-                         "webSearch": "搜索网页", "dynamicToolCall": "调用工具"}[kind]
-                app.activity(self.rid, self.key, f"正在{label}")
         elif meth == "item/agentMessage/delta":
             piece = p.get("delta", "")
             self.last += piece
-            self.rs.partial("gpt", self.last)
+            self.partial(self.last, piece)
             if not self.quiet:
                 app.delta(self.rid, self.key, piece)
         elif meth == "item/completed":
@@ -772,9 +788,11 @@ class GeminiLane(Lane):
 
     def ask(self, text, quiet=False, on_done=None, images=()):
         cfg = self.app.gemini_cfg
+        self.activity.begin(quiet)
         if self.ready and not self.busy and self.started_with != f"{cfg['model']}-{cfg['effort']}":
             self.stop()
         if not self.ready and not self.start():
+            self.activity.finish('failed')
             if on_done:
                 on_done("", False)
             return False
@@ -847,10 +865,11 @@ class GeminiLane(Lane):
 
     def step(self, s):
         kind, state = s.get("step_type"), s.get("state")
+        self.activity.observe('gemini', s)
         if kind == "agent_response":
             if s.get("text_delta"):
                 self.cur += s["text_delta"]
-                self.rs.partial("gemini", self.text_so_far())
+                self.partial(self.text_so_far(), s["text_delta"])
             if state == "DONE":
                 if self.cur.strip():
                     self.since_tool.append(self.cur.strip())
@@ -862,8 +881,6 @@ class GeminiLane(Lane):
                 if self.since_tool:
                     self.rs.note("gemini", "\n\n".join(self.since_tool))
                 self.since_tool = []
-                if not self.quiet:
-                    self.app.activity(self.rid, self.key, f"正在使用工具：{s.get('tool_name') or (s.get('tool_info') or {}).get('name')}")
             if state == "DONE" and self.role == "work":
                 if self.work is None:
                     self.work = WorkRecord(self.room, "gemini", s.get("conversation_id"))
@@ -971,15 +988,11 @@ class App:
         # progress blocks publish mid-turn; the final answer publishes at completion.
         return
 
-    def activity(self, rid, key, label):
-        self.sess(rid).act[key] = label  # sidebar only; no technical chatter bubble
-
     def live_end(self, rid, key, stopped=False, reset=False):
         s = self.sess(rid)
         with self.blk:
             s.live.pop(key, None)
             s.presented.pop(key, None)
-            s.act.pop(key, None)
             if rid == self.rid:
                 self.buf.pop(key, None)
         if rid == self.rid:
@@ -1013,7 +1026,7 @@ class App:
             if n % 12 == 0 and self.room:
                 self.js("status", self.status_payload())
 
-    def status_payload(self, rid=None):
+    def status_payload(self, rid=None, *, compact=False):
         s, models = self.sess(rid), {}
         for model in s.members:
             lane = s.lane(model)
@@ -1033,12 +1046,16 @@ class App:
                              'access': A1.CLAUDE_ACCESS.get(self.claude_cfg['perm'], self.claude_cfg['perm'])
                              if model == 'claude' else '工作区可写（当前群聊项目）' if sys.platform == 'darwin'
                              else A1.GPTEngine.access.fget(self.gpt['work'])}
+        for model, info in models.items():
+            lane = s.lane(model)
+            if hasattr(lane, 'activity'):
+                info['activity'] = lane.activity.snapshot(compact=compact)
         retry = [{'id': j['id'], 'model': j.get('model'), 'error': j.get('error', '上次调用中断'),
                   'status': j['status'], 'interruption': j.get('interruption'),
                   'seqs': j['seqs']} for j in s.jobs if j['status'] in ('failed', 'interrupted')]
         with self.sessions_lock:
             busy = [rid for rid, x in self.sessions.items() if x.busy]
-        return {'models': models, 'conn': s.phase, 'mode': s.mode, 'retry': retry, 'busyRooms': busy}
+        return {'room': s.rid, 'models': models, 'conn': s.phase, 'mode': s.mode, 'retry': retry, 'busyRooms': busy}
 
     def save_prefs(self):
         self.prefs.update({"route": self.route, "claude_model": self.claude_cfg["model"], "claude_effort": self.claude_cfg["effort"],
@@ -1120,7 +1137,7 @@ class Api:
         with a.blk:
             a.last = lines[-1]["seq"] if lines else 0
             a.buf = {}
-            live = {k: {"text": s.presented.get(k, ""), "activity": s.act.get(k, "")}
+            live = {k: {"text": s.presented.get(k, "")}
                     for k, l in s.lanes.items() if l.busy and not l.quiet and s.presented.get(k)}
         lines = [p for e in lines if (p := public_event(e)) is not None]
         return {"tree": A1.conversations(), "room": a.rid, "title": a.room["name"], "lines": lines[-300:], "live": live,

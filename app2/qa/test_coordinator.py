@@ -565,9 +565,10 @@ class TransportTest(unittest.TestCase):
             cfg={'model':'claude-opus-5-5','effort':'high','perm':'bypassPermissions'}
             rs=SimpleNamespace(room=room,app=SimpleNamespace(claude_cfg=cfg))
             lane=A.ClaudeLane(rs,'work')
-            with patch.object(A.A1,'claude_exe',return_value='claude.exe'),patch.object(A.subprocess,'Popen') as run,patch.object(A.threading,'Thread'):
+            with patch.object(A.backends,'find',return_value='claude.exe'),patch.object(A.subprocess,'Popen') as run,patch.object(A.threading,'Thread'):
                 lane.start()
             command=run.call_args.args[0]
+            self.assertTrue(json.loads(command[command.index('--settings')+1])['showThinkingSummaries'])
             self.assertEqual(command[command.index('--resume')+1],'original-worker')
             self.assertEqual(command[command.index('--system-prompt-snapshot')+1],'off')
             self.assertEqual(command[command.index('--effort')+1],'high')

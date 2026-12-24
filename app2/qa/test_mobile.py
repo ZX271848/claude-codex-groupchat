@@ -173,9 +173,17 @@ class MobileTest(unittest.TestCase):
     def test_two_clients_same_session_independent_cursors(self):
         self.pair()
         room = self.app.sessions['phone'].room
+        activity = self.app.sessions['phone'].lane('gpt').activity = A.Activity()
+        activity.begin()
+        activity.summary('s', 'desktop-only summary', done=True)
+        activity.tool('t', 'Read', {'file_path':'desktop-only.csv'})
         C.append(room,'user','visible','client')
         C.append(room,'gpt','secret internal note','client',visibility='internal')
         first = self.http('/api/snapshot?room=phone')[1]
+        current = first['status']['models']['gpt']['activity']
+        self.assertEqual(set(current), {'state', 'label', 'elapsed'})
+        self.assertEqual(current['label'], '读取文件')
+        self.assertNotIn('desktop-only', json.dumps(first))
         self.assertEqual([r['text'] for r in first['lines']], ['visible'])
         self.assertEqual(first['cursor'],2)
         C.append(room,'gpt','public response','client')
